@@ -248,11 +248,13 @@ summary{cursor:pointer;display:flex;justify-content:space-between;gap:8px;align-
 <script>
 "use strict";
 /* ---------------------------------------------------------------- données et outils */
-const VERSION = "3.9 (26/11/2026 · thèmes minuit et bordeaux)";
+const VERSION = "4.0 (10/12/2026 · calendrier 2027)";
 const CAL2026 = ["08/01/2026","05/02/2026","05/03/2026","08/04/2026","07/05/2026","05/06/2026","07/07/2026",
   "06/08/2026","07/09/2026","07/10/2026","06/11/2026","07/12/2026"];
+const CAL2027 = ["07/01/2027","05/02/2027","05/03/2027","07/04/2027","07/05/2027","07/06/2027","07/07/2027",
+  "06/08/2027","07/09/2027","07/10/2027","05/11/2027","07/12/2027"];
 const DEF = {pension:0, marge:1.18, ecart:0.09, iof:0.38, dateOrdre:"auto", fige:null, figePour:null, theme:"auto", cleAwesome:"", cleOxr:"", nomSauv:"",
-  mult:{"07/12/2026":2}};
+  mult:{"07/12/2026":2, "07/12/2027":2}};
 const MOIS = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
 const JOURS = ["dimanche","lundi","mardi","mercredi","jeudi","vendredi","samedi"];
 const RECAP_DEPART = {};
@@ -263,6 +265,15 @@ const store = {
 };
 let cfg = Object.assign({}, DEF, store.get("cr_cfg", {}));
 let cal = store.get("cr_cal", CAL2026);
+function completerCal2027(){   // ajoute le calendrier 2027 (et la 13e rente de decembre 2027) s'il manque
+  let change = false;
+  if (!Array.isArray(cal)) cal = CAL2026.slice();
+  if (!cal.some((x) => /\/2027$/.test(String(x)))){ cal = cal.concat(CAL2027); store.set("cr_cal", cal); change = true; }
+  cfg.mult = cfg.mult || {};
+  if (cfg.mult["07/12/2027"] === undefined){ cfg.mult["07/12/2027"] = 2; change = true; }
+  if (change) store.set("cr_cfg", cfg);
+}
+completerCal2027();
 let recap = store.get("cr_recap", null) || JSON.parse(JSON.stringify(RECAP_DEPART));
 let taux = store.get("cr_taux", null);            // {usd_brl, chf_usd, source, at}
 let enLigne = false;
@@ -720,7 +731,7 @@ $("#b-resto").onclick = () => {
       msg.textContent = "Importé depuis le PC : " + n + " mois."; return;
     }
     if (!confirm("Remplacer les données de ce téléphone par cette sauvegarde ?")) return;
-    cfg = Object.assign({}, DEF, d.cfg); if (Array.isArray(d.cal)) cal = d.cal; recap = d.recap; if (d.imp && typeof d.imp === "object") imp = migrerImp(d.imp);
+    cfg = Object.assign({}, DEF, d.cfg); if (Array.isArray(d.cal)) cal = d.cal; completerCal2027(); recap = d.recap; if (d.imp && typeof d.imp === "object") imp = migrerImp(d.imp);
     sauverCfg(); sauverImp(); store.set("cr_cal", cal); sauverRecap(); remplirReglages(); appliquerTheme(); rendreRecap(); rendreImp(); afficher();
     msg.textContent = "Sauvegarde restaurée.";
   }catch(e){ msg.textContent = "Sauvegarde illisible : choisissez le fichier .json créé par « Sauvegarder »."; }
