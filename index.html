@@ -176,6 +176,7 @@ summary{cursor:pointer;display:flex;justify-content:space-between;gap:8px;align-
     <label for="imp-val">Dollars reçus (US$), sans change · vide = inchangé · 0 = effacer</label><input id="imp-val" inputmode="decimal">
     <label for="imp-brl">Reais reçus (R$) · vide = inchangé · 0 = effacer</label><input id="imp-brl" inputmode="decimal">
     <div class="rangee" style="margin-top:10px"><button id="imp-add">Ajouter / modifier</button><button id="imp-pdf" class="principal">Imprimer / PDF</button></div>
+    <div class="rangee" style="margin-top:8px"><button id="imp-recap">Reprendre les mois réels du Récap</button></div>
     <div class="expl" id="imp-msg"></div>
   </div>
   <div class="carte">
@@ -248,7 +249,7 @@ summary{cursor:pointer;display:flex;justify-content:space-between;gap:8px;align-
 <script>
 "use strict";
 /* ---------------------------------------------------------------- données et outils */
-const VERSION = "4.1 (11/12/2026 · ajouter un mois à la main)";
+const VERSION = "4.2 (11/12/2026 · relevé : reprendre le Récap)";
 const CAL2026 = ["08/01/2026","05/02/2026","05/03/2026","08/04/2026","07/05/2026","05/06/2026","07/07/2026",
   "06/08/2026","07/09/2026","07/10/2026","06/11/2026","07/12/2026"];
 const CAL2027 = ["07/01/2027","05/02/2027","05/03/2027","07/04/2027","07/05/2027","07/06/2027","07/07/2027",
@@ -836,6 +837,19 @@ function htmlImp(an){
 }
 $("#imp-an").onchange = rendreImp;
 $("#imp-nom").oninput = () => { imp.nom = $("#imp-nom").value; sauverImp(); };
+$("#imp-recap").onclick = () => {
+  const an = +$("#imp-an").value, m = $("#imp-msg"); let n = 0;
+  imp.manuels_brl = imp.manuels_brl || {};
+  for (const cle of clesTriees()){
+    const r = recap[cle]; if (!r || !r.reel) continue;
+    const d = parseD(r.arrivee_reelle || r.arrivee || cle); if (!d || d.getFullYear() !== an) continue;
+    const c = fmtD(d), u = +r.reel.usd_recu, b = +r.reel.brl_net;
+    if (!(u > 0 && b > 0)) continue;
+    if (imp.manuels[c] === undefined && imp.manuels_brl[c] === undefined){ imp.manuels[c] = u; imp.manuels_brl[c] = b; n++; }
+  }
+  sauverImp(); rendreImp();
+  m.textContent = n ? n + " mois ajouté(s) depuis le Récap (dollars et reais de vos chiffres réels). Les lignes déjà saisies n'ont pas été touchées." : "Rien à ajouter : tous les mois réels de " + an + " sont déjà dans le relevé.";
+};
 $("#imp-add").onclick = () => {
   const d = parseD($("#imp-date").value.trim()), m = $("#imp-msg");
   const rU = $("#imp-val").value.trim(), rB = $("#imp-brl").value.trim(), u = rU ? num(rU) : null, b = rB ? num(rB) : null;
