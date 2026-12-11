@@ -248,7 +248,7 @@ summary{cursor:pointer;display:flex;justify-content:space-between;gap:8px;align-
 <script>
 "use strict";
 /* ---------------------------------------------------------------- données et outils */
-const VERSION = "4.0 (10/12/2026 · calendrier 2027)";
+const VERSION = "4.1 (11/12/2026 · ajouter un mois à la main)";
 const CAL2026 = ["08/01/2026","05/02/2026","05/03/2026","08/04/2026","07/05/2026","05/06/2026","07/07/2026",
   "06/08/2026","07/09/2026","07/10/2026","06/11/2026","07/12/2026"];
 const CAL2027 = ["07/01/2027","05/02/2027","05/03/2027","07/04/2027","07/05/2027","07/06/2027","07/07/2027",
@@ -634,9 +634,20 @@ function rendreRecap(){
       + ' <span class="badge ' + (a.estime ? "" : "reel") + '">' + (a.estime ? "estimé" : "réel") + "</span></span><b>"
       + fmt(a.net) + " R$</b></summary>" + detailMois(cle, a, rec) + formulaire(cle, rec) + "</details>";
   }
-  $("#rc-liste").innerHTML = '<details id="mm"' + (mmOuvert ? " open" : "") + '><summary><b>Détail mois par mois</b> <span class="sous">(chiffres réels)</span></summary>' + h + "</details>";
+  const ajout = '<details id="aj"' + (ajOuvert ? " open" : "") + '><summary><b>Ajouter / corriger un mois à la main</b></summary><div id="aj-f">'
+    + '<p class="expl">Recopiez le reçu du Banco do Brasil. Si le mois existe déjà, il est remplacé par ces chiffres réels.</p>'
+    + '<label>Date de l\'ordre de la Caisse (JJ/MM/AAAA)</label><input id="aj-d" inputmode="numeric" placeholder="ex. 07/12/2026">'
+    + '<label>Rente de ce mois en CHF (vide = rente × 13e éventuelle)</label><input id="aj-p" inputmode="decimal" placeholder="ex. 2926">'
+    + '<label>USD reçus (« Beneficiário receberá »)</label><input id="aj-u" inputmode="decimal" placeholder="ex. 3389,32">'
+    + '<label>« Taxa de câmbio » du reçu (pas le VET)</label><input id="aj-t" inputmode="decimal" placeholder="ex. 5,618035">'
+    + '<label>« Valor da remessa » (net)</label><input id="aj-n" inputmode="decimal" placeholder="ex. 18968,96">'
+    + '<label>Date de la remise reçue (JJ/MM/AAAA)</label><input id="aj-r" inputmode="numeric" placeholder="ex. 09/12/2026">'
+    + '<label>Dollar du marché à l\'arrivée (R$) · vide = estimé</label><input id="aj-b" inputmode="decimal">'
+    + '<label>CHF → USD du marché à minuit suisse · vide = estimé</label><input id="aj-a" inputmode="decimal">'
+    + '<div class="rangee" style="margin-top:10px"><button class="principal" id="aj-ok">Enregistrer ce mois</button></div><div class="expl" id="aj-msg"></div></div></details>';
+  $("#rc-liste").innerHTML = '<details id="mm"' + (mmOuvert ? " open" : "") + '><summary><b>Détail mois par mois</b> <span class="sous">(chiffres réels)</span></summary>' + h + ajout + "</details>";
 }
-let mmOuvert = false;
+let mmOuvert = false, ajOuvert = false;
 $("#rc-liste").addEventListener("toggle", (e) => { if (e.target.id === "mm") mmOuvert = e.target.open; }, true);
 $("#rc-liste").addEventListener("toggle", (e) => { if (e.target.dataset && e.target.dataset.cle) ouvertes[e.target.dataset.cle] = e.target.open; }, true);
 $("#rc-liste").addEventListener("click", (e) => {
@@ -653,6 +664,30 @@ $("#rc-liste").addEventListener("click", (e) => {
   if (dr) rec.arrivee_reelle = fmtD(dr); else delete rec.arrivee_reelle;
   sauverRecap(); ouvertes[cle] = true; rendreRecap();
   const m2 = $('#rc-liste [data-cle="' + cle + '"] .f-msg'); if (m2) m2.textContent = "Chiffres réels enregistrés. " + v.msg;
+});
+$("#rc-liste").addEventListener("toggle", (e) => { if (e.target.id === "aj") ajOuvert = e.target.open; }, true);
+$("#rc-liste").addEventListener("click", (e) => {
+  if (e.target.id !== "aj-ok") return;
+  const q = (i) => $("#" + i), m = q("aj-msg"), od = parseD(q("aj-d").value.trim());
+  if (!od){ m.textContent = "Date de l'ordre invalide : écrivez par exemple 07/12/2026."; return; }
+  const cle = fmtD(od), rec0 = recap[cle] || {};
+  const usd = num(q("aj-u").value), tb = num(q("aj-t").value), net = num(q("aj-n").value);
+  if (!(usd > 0 && tb > 0 && net > 0)){ m.textContent = "Remplissez les trois chiffres du reçu : USD reçus, taxa de câmbio, valor da remessa."; return; }
+  const pension = q("aj-p").value.trim() ? num(q("aj-p").value) : (rec0.pension_chf || cfg.pension * multiplicateur(cle));
+  if (!(pension > 0)){ m.textContent = "Rente en CHF invalide ou absente : indiquez-la (ex. 2926)."; return; }
+  const dr = q("aj-r").value.trim() ? parseD(q("aj-r").value.trim()) : null;
+  if (q("aj-r").value.trim() && !dr){ m.textContent = "Date de remise invalide : JJ/MM/AAAA ou vide."; return; }
+  const bTxt = q("aj-b").value.trim(), aTxt = q("aj-a").value.trim();
+  const b = bTxt ? num(bTxt) : (rec0.usd_brl_marche || tb + cfg.ecart);
+  const a = aTxt ? num(aTxt) : (rec0.chf_usd_marche || (usd / pension) / (1 - cfg.marge / 100));
+  if (!(b > 0 && a > 0)){ m.textContent = "Taux du marché invalide."; return; }
+  const v = verifierReel(usd, tb, net, cfg.iof);
+  const n = recap[cle] = rec0;
+  Object.assign(n, {ordre: cle, arrivee: fmtD(jourOuvre(od, 2)), pension_chf: pension, chf_usd_marche: a, usd_brl_marche: b, reel: {usd_recu: usd, taux_bb: v.taux, brl_net: net}});
+  if (dr) n.arrivee_reelle = fmtD(dr); else delete n.arrivee_reelle;
+  sauverRecap(); ouvertes[cle] = true; mmOuvert = true; ajOuvert = false; rendreRecap();
+  const m2 = $("#rc-liste [data-cle=\"" + cle + "\"] .f-msg"); if (m2) m2.textContent = "Mois enregistré." + ((bTxt && aTxt) ? "" : " Taux du marché estimés (à corriger si vous les avez) : ") + v.msg;
+  afficher();
 });
 $("#b-fichier").onclick = async () => {
   const msg = $("#sauv-msg"), nom = (String(cfg.nomSauv || "").replace(/\.json$/i, "").replace(/[^\w\-. ()àâäçéèêëîïôöùûüÀÉÈ]/g, "_").trim() || "sauvegarde_retraite") + ".json";
